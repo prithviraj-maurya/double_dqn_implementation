@@ -172,7 +172,7 @@ into trouble far more often: 10 games in 50 instead of 1.
   about 55 games at the end of training. Once the agent wins nearly every game,
   almost no stuck-at-the-top situations are left to learn from, so nothing
   corrects those Q-values.
-- **This run took off later**, so it had about 480k steps of winning play to fix
+- **This run took off later** (runs 3 to 6 suggest this isn't the main reason), so it had about 480k steps of winning play to fix
   its weak spots, against about 770k for run 1.
 
 ### Did Double DQN do its job?
@@ -204,47 +204,85 @@ fits less overestimation. It doesn't prove it.
 
 ---
 
-## In progress: is it the algorithm or luck?
+## Runs 3 to 6: is it the algorithm or luck? (26-28 December 2026)
 
-Both versions are being trained with two more seeds:
+**In short:** mostly luck. With three seeds each, the two algorithms score about
+the same, and both can fall into losing loops. What did hold up is that Double
+DQN's Q-values are lower for every seed.
 
-```bash
-caffeinate -i zsh -c 'for s in 2 3; do
-  python -m dqn.train pong --seed $s
-  python -m dqn.train pong_double --seed $s
-done'
-```
+Both versions were trained with two more seeds, everything else unchanged.
 
-Compare the final agents:
+![Training score and mean Q-value of all six runs](images/seeds_training.png)
 
-```bash
-python -m dqn.evaluate checkpoints/Pong_*_seed*/latest.pt --episodes 30 --epsilon 0.05
-```
+50 full games per agent and epsilon, on the same starting seeds:
 
-Then, for one run, check whether the last checkpoint is typical:
+| Agent | Mean, epsilon 0.01 | Mean, epsilon 0.05 | Won at 0.05 | Games with 8+ points lost in a row, at 0.05 | Mean Q, last 100k steps |
+|---|---|---|---|---|---|
+| Standard, seed 1 | 20.2 | 17.1 | 50 | 0 | 1.58 |
+| Standard, seed 2 | 16.4 | 11.9 | 48 | 0 | 1.31 |
+| Standard, seed 3 | 19.7 | 15.2 | 48 | 7 | 1.43 |
+| **Standard, mean** | **18.8** | **14.7** | | | **1.44** |
+| Double, seed 1 | 19.0 | 12.1 | 47 | 10 | 1.23 |
+| Double, seed 2 | 17.6 | 12.2 | 49 | 0 | 1.05 |
+| Double, seed 3 | 19.2 | 16.6 | 50 | 0 | 1.36 |
+| **Double, mean** | **18.6** | **13.6** | | | **1.21** |
 
-```bash
-python -m dqn.evaluate checkpoints/<run>/step_01[6-9]*.pt --episodes 30 --epsilon 0.05
-```
+![Scores of every game for all six agents](images/seeds_eval.png)
 
-How to read the result:
+### What this shows
 
-- **Only Double DQN runs collapse:** the algorithm may be the cause.
-- **Both versions sometimes collapse:** it's luck, and run 1 was a good one.
-- **It comes and goes between checkpoints of one run:** training itself is
-  unstable, and the choice of checkpoint matters.
+1. **No clear winner.** At epsilon 0.05 the algorithms differ by 1.1 points on
+   average, while seeds of the *same* algorithm differ by about 5. Three seeds
+   can't rule out a small difference either way.
+2. **The loops are not caused by Double DQN.** Standard DQN with seed 3 has them
+   too, in 7 of 50 games.
+3. **It's the loop that matters, not the top wall.** In standard DQN's streaks,
+   lost points are again often exactly 35 steps apart, but the paddle is mostly
+   in the middle of the court. Each agent has its own blind spot, and the
+   deterministic game replays it.
+4. **Double DQN does lower the Q-values**, for each of the three seeds. That's
+   what it's designed to do. On Pong it didn't turn into better scores.
+5. **Run 1 was a lucky seed.** Its 17.1 is the best of all six agents.
+
+### The weak spot can appear late in training
+
+The same two seed-3 agents at earlier checkpoints, 50 games each, epsilon 0.05:
+
+| Steps | Standard: mean | Standard: games with 8+ lost in a row | Double: mean | Double: games with 8+ lost in a row |
+|---|---|---|---|---|
+| 1.6M | 15.2 | 0 | 16.4 | 1 |
+| 1.7M | 15.7 | 0 | 16.7 | 0 |
+| 1.8M | 16.3 | 3 | 17.3 | 0 |
+| 1.9M | 14.7 | 10 | 16.6 | 1 |
+| 2.0M | 15.2 | 7 | 16.6 | 0 |
+
+The standard agent had no such games at 1.6M and 1.7M steps, then developed them,
+while its training score stayed above 19. This changes one explanation given for
+run 2: a late start can't be the whole reason, because this agent started winning
+early and got *more* fragile with further training. It fits the idea that the
+replay buffer forgets situations a winning agent rarely meets, but that still
+hasn't been tested directly.
+
+### Next experiments
+
+- **Test the forgetting idea:** end training at epsilon 0.05, or use a larger
+  buffer, and count losing streaks again.
+- **Break the determinism:** with sticky actions (the emulator sometimes repeats
+  the previous action), an exact loop can't keep repeating for long.
 
 ---
 
 ## Comparing runs
 
-30 games at epsilon 0.05 per row. Runs 3 to 6 are in progress.
+Mean score at epsilon 0.05: 30 games for runs 1 and 2, 50 games for the others.
+Time is training time only; runs 3 to 6 were also paused for hours, most likely
+because the computer went to sleep.
 
 | Run | Game | Change | Steps | Mean score | Final mean Q | Time |
 |---|---|---|---|---|---|---|
-| 1 | Pong | Standard DQN | 2M | 17.3 | 1.6 | 1.4 h |
-| 2 | Pong | Double DQN | 2M | 10.5 | 1.2 | 1.7 h |
-| 3 | Pong | Standard DQN, seed 2 | | | | |
-| 4 | Pong | Double DQN, seed 2 | | | | |
-| 5 | Pong | Standard DQN, seed 3 | | | | |
-| 6 | Pong | Double DQN, seed 3 | | | | |
+| 1 | Pong | Standard DQN, seed 1 | 2M | 17.3 | 1.6 | 1.4 h |
+| 2 | Pong | Double DQN, seed 1 | 2M | 10.5 | 1.2 | 1.7 h |
+| 3 | Pong | Standard DQN, seed 2 | 2M | 11.9 | 1.3 | 1.6 h |
+| 4 | Pong | Double DQN, seed 2 | 2M | 12.2 | 1.1 | 1.6 h |
+| 5 | Pong | Standard DQN, seed 3 | 2M | 15.2 | 1.4 | 1.5 h |
+| 6 | Pong | Double DQN, seed 3 | 2M | 16.6 | 1.4 | 1.8 h |

@@ -6,8 +6,8 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 A PyTorch implementation of Deep Q-Learning that learns Atari Pong from raw
-pixels, without an RL library. Trained on a Mac mini in under two hours, it beats
-the built-in opponent by 20 points out of a possible 21.
+pixels, without an RL library. After under two hours of training on a Mac mini,
+the agents beat the built-in opponent by 16 to 20 points out of a possible 21.
 
 | Winning | Stuck |
 |:---:|:---:|
@@ -16,43 +16,53 @@ the built-in opponent by 20 points out of a possible 21.
 
 ## Results
 
-2M steps (8M frames) per agent, one seed each. Mean score over 50 full games;
+Three seeds per algorithm, 2M steps (8M frames) each, 50 full games per agent.
 Pong scores run from -21 to +21.
 
-| Agent | Epsilon 0.01 | Epsilon 0.05 | Games won at 0.05 |
-|---|---|---|---|
-| Untrained | | -21.0 (30 games) | 0 of 30 |
-| Standard DQN | **20.2** | **17.1** | 50 of 50 |
-| Double DQN | 19.0 | 12.1 | 47 of 50 |
+| | Score, epsilon 0.01 | Score, epsilon 0.05 | Games won at 0.05 | Mean Q |
+|---|---|---|---|---|
+| Untrained | | -21.0 (30 games) | 0 of 30 | |
+| Standard DQN | **18.8** (16.4 to 20.2) | **14.7** (11.9 to 17.1) | 146 of 150 | 1.44 |
+| Double DQN | **18.6** (17.6 to 19.2) | **13.6** (12.1 to 16.6) | 146 of 150 | 1.21 |
 
-![Training score and mean Q-value for standard and Double DQN](docs/images/standard_vs_double.png)
+Mean over seeds, with the lowest and highest seed in brackets.
 
-Double DQN's Q-values stay lower, as expected from a method that reduces
-overestimation. One seed each is too few to say which algorithm plays better, so
-runs with more seeds are in progress.
+![Training score and mean Q-value for six runs](docs/images/seeds_training.png)
+
+**Double DQN lowered the Q-values for every seed**, as a method that reduces
+overestimation should. **It didn't clearly change the score:** seeds of the same
+algorithm differ by about 5 points, the two algorithms by about 1.
 
 ## The interesting part: a good score that hid a bug in behaviour
 
-Double DQN finished training at about the same score as standard DQN, then did
-much worse in evaluation. Plotting every game instead of the mean showed that it
-wasn't slightly worse everywhere. It played well in most games and collapsed in
-some:
+With seed 1, Double DQN finished training at about the same score as standard
+DQN, then did much worse in evaluation. Plotting every game instead of the mean
+showed that it wasn't slightly worse everywhere. It played well in most games and
+collapsed in some, losing up to 20 points in a row.
 
-![Scores of all evaluation games](docs/images/eval_scores.png)
-
-In the bad games it loses up to 20 points in a row. The paddle gets stuck at the
-top wall, and because the emulator is deterministic, the same serve leads to the
-same wrong move until a random action breaks the loop:
+The paddle was stuck at the top wall. The emulator is deterministic, so the same
+serve led to the same wrong move, exactly 35 steps apart, until a random action
+broke the loop:
 
 ![Five identical lost points in a row](docs/images/losing_streak.png)
 
-Training hid this because it ended at epsilon 0.01, where the agent rarely gets
-into that position. The full analysis is in [docs/results.md](docs/results.md).
+It would have been easy to blame Double DQN. More seeds showed otherwise:
+
+![Scores of every evaluation game for six agents](docs/images/seeds_eval.png)
+
+- **Standard DQN does it too.** Seed 3 falls into the same 35-step loop, with its
+  paddle in a different place.
+- **It can appear late.** That agent had no such games at 1.7M steps and 10 in 50
+  at 1.9M, while its training score stayed above 19.
+- **Training scores hide it**, because training ends at epsilon 0.01, where the
+  agent rarely gets into those positions.
+
+The full analysis is in [docs/results.md](docs/results.md).
 
 **What I took from it**
 - Look at the distribution of scores, not only the mean.
 - Evaluate under slightly different conditions from training.
-- One seed is one sample, and the last checkpoint is one moment.
+- One seed is one sample: my first run turned out to be the luckiest of six.
 
 ## Quick start
 
@@ -134,7 +144,8 @@ the agent to master Catch.
 
 ## Next
 
-- [ ] More seeds for both algorithms on Pong
+- [x] Three seeds for both algorithms on Pong
+- [ ] Test whether the loops come from the replay buffer forgetting rare situations
 - [ ] A replay buffer that stores each frame once (56 GB to about 7 GB at 1M transitions)
 - [ ] Breakout
 - [ ] Dueling networks and prioritized replay
